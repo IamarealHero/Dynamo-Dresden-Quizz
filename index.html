@@ -1,0 +1,348 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Games 🚀</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  color: white;
+  background: linear-gradient(160deg,#080d25,#172d59);
+  min-height: 100vh;
+  text-align: center;
+}
+header { padding: 35px 15px 20px; }
+h1 { font-size: 42px; margin: 5px; }
+header p { color: #b8c9ef; }
+#menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+  padding: 25px;
+}
+.card {
+  width: 260px;
+  padding: 25px;
+  border-radius: 18px;
+  background: #1d3159;
+  border: 1px solid #536a98;
+  transition: .2s;
+}
+.card:hover { transform: translateY(-6px); }
+.card .emoji { font-size: 55px; }
+button {
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 20px;
+  background: #5578ed;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+button:hover { background: #7795ff; }
+.game { display: none; padding: 15px; }
+.game.active { display: block; }
+canvas {
+  display: block;
+  width: min(100%,600px);
+  height: auto;
+  margin: 15px auto;
+  background: #080e25;
+  border-radius: 12px;
+  touch-action: none;
+}
+#back { margin: 10px; }
+.hud {
+  max-width: 600px;
+  margin: auto;
+  display: flex;
+  justify-content: space-between;
+  font-weight: bold;
+}
+footer { padding: 30px; color: #91a6d4; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🚀 SPACE GAMES</h1>
+  <p>Willkommen in deiner kleinen Spielewelt!</p>
+</header>
+
+<main id="menu">
+  <div class="card">
+    <div class="emoji">🚀</div>
+    <h2>Meteoriten-Ausweichen</h2>
+    <p>Weiche den Meteoriten aus und überlebe!</p>
+    <button onclick="openGame('meteor')">Spielen</button>
+  </div>
+
+  <div class="card">
+    <div class="emoji">⭐</div>
+    <h2>Sternen-Sammler</h2>
+    <p>Sammle in 20 Sekunden möglichst viele Sterne!</p>
+    <button onclick="openGame('stars')">Spielen</button>
+  </div>
+
+  <div class="card">
+    <div class="emoji">🌌</div>
+    <h2>Flappy Rocket</h2>
+    <p>Fliege durch die Hindernisse!</p>
+    <button onclick="openGame('flappy')">Spielen</button>
+  </div>
+</main>
+
+<!-- METEORITENSPIEL -->
+<section id="meteor" class="game">
+  <button id="back" onclick="backMenu()">← Zurück zum Menü</button>
+  <h2>🚀 Meteoriten-Ausweichen</h2>
+  <div class="hud">
+    <span id="lives">❤️❤️❤️</span>
+    <span id="meteorScore">Punkte: 0</span>
+  </div>
+  <canvas id="meteorCanvas" width="600" height="420"></canvas>
+  <button onclick="startMeteor()">Spiel starten</button>
+  <p>Rakete anklicken, ziehen und loslassen!</p>
+</section>
+
+<!-- STERNENSAMMLER -->
+<section id="stars" class="game">
+  <button onclick="backMenu()">← Zurück zum Menü</button>
+  <h2>⭐ Sternen-Sammler</h2>
+  <div class="hud">
+    <span id="starScore">Punkte: 0</span>
+    <span id="starTime">Zeit: 20</span>
+  </div>
+  <div id="starField" style="
+    position:relative;width:min(100%,600px);height:380px;
+    background:linear-gradient(150deg,#111a40,#304b82);
+    margin:15px auto;border-radius:12px;overflow:hidden;">
+    <button id="star" onclick="collectStar()" style="
+      position:absolute;left:45%;top:40%;font-size:35px;
+      background:transparent;padding:0;">⭐</button>
+  </div>
+  <button onclick="startStars()">Spiel starten</button>
+</section>
+
+<!-- FLAPPY ROCKET -->
+<section id="flappy" class="game">
+  <button onclick="backMenu()">← Zurück zum Menü</button>
+  <h2>🌌 Flappy Rocket</h2>
+  <div class="hud">
+    <span id="flappyScore">Punkte: 0</span>
+  </div>
+  <canvas id="flappyCanvas" width="600" height="420"></canvas>
+  <button onclick="startFlappy()">Spiel starten</button>
+  <p>Klicke oder tippe, um nach oben zu fliegen!</p>
+</section>
+
+<footer>⭐ SPACE GAMES – Deine Spielewelt ⭐</footer>
+
+<script>
+let currentGame = null;
+let timers = [];
+let frames = [];
+
+function clearGames() {
+  timers.forEach(clearInterval);
+  frames.forEach(cancelAnimationFrame);
+  timers = [];
+  frames = [];
+  currentGame = null;
+}
+
+function openGame(id) {
+  clearGames();
+  document.getElementById('menu').style.display = 'none';
+  document.querySelectorAll('.game').forEach(g => g.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  currentGame = id;
+}
+
+function backMenu() {
+  clearGames();
+  document.querySelectorAll('.game').forEach(g => g.classList.remove('active'));
+  document.getElementById('menu').style.display = 'flex';
+}
+
+// METEORITENSPIEL
+const mc = document.getElementById('meteorCanvas');
+const mx = mc.getContext('2d');
+let ship, meteors, lives, mscore, dragging, invuln;
+
+function startMeteor() {
+  clearGames();
+  currentGame = 'meteor';
+  ship = {x:300,y:340};
+  meteors = [];
+  lives = 3;
+  mscore = 0;
+  invuln = 0;
+  dragging = false;
+  let last = 0, spawn = 0, start = performance.now();
+
+  function loop(t) {
+    if(currentGame !== 'meteor') return;
+    let dt = Math.min(2,(t-last)/16.67 || 1);
+    last = t;
+    spawn += dt;
+    if(spawn >= 90) {
+      meteors.push({
+        x:30+Math.random()*540,y:-20,
+        r:15+Math.random()*8,s:2.5+Math.random()
+      });
+      spawn = 0;
+    }
+    meteors.forEach(m => m.y += m.s*dt);
+    meteors = meteors.filter(m => m.y < 450);
+    invuln = Math.max(0,invuln-16.67*dt);
+
+    for(let i=meteors.length-1;i>=0;i--) {
+      let m=meteors[i];
+      if(invuln<=0 && Math.hypot(m.x-ship.x,m.y-ship.y)<m.r+18) {
+        meteors.splice(i,1);
+        lives--;
+        invuln=2000;
+        if(lives<=0) {
+          alert('Spiel vorbei! Punkte: '+mscore);
+          backMenu(); return;
+        }
+      }
+    }
+
+    mscore=Math.floor((t-start)/1000);
+    document.getElementById('lives').textContent =
+      '❤️'.repeat(lives)+'🖤'.repeat(3-lives);
+    document.getElementById('meteorScore').textContent='Punkte: '+mscore;
+
+    mx.fillStyle='#080e25'; mx.fillRect(0,0,600,420);
+    for(let i=0;i<60;i++){
+      mx.fillStyle='#ffffff88';
+      mx.fillRect((i*97)%600,(i*61)%420,2,2);
+    }
+    meteors.forEach(m=>{
+      mx.fillStyle='#9b6551';
+      mx.beginPath();mx.arc(m.x,m.y,m.r,0,7);mx.fill();
+    });
+    if(invuln<=0 || Math.floor(t/100)%2===0) {
+      mx.font='42px Arial';mx.textAlign='center';
+      mx.fillText('🚀',ship.x,ship.y+14);
+    }
+    for(let i=0;i<3;i++){
+      mx.fillStyle=i<lives?'#ef334b':'#596174';
+      let x=18+i*42,y=17;
+      ['01100110','11111111','11111111','01111110','00111100','00011000'].forEach((row,j)=>{
+        [...row].forEach((v,k)=>{
+          if(v==='1')mx.fillRect(x+k*4,y+j*4,4,4);
+        });
+      });
+    }
+    frames.push(requestAnimationFrame(loop));
+  }
+  frames.push(requestAnimationFrame(loop));
+}
+
+mc.addEventListener('pointerdown',e=>{
+  if(currentGame!=='meteor'||!ship)return;
+  const r=mc.getBoundingClientRect();
+  const x=(e.clientX-r.left)*600/r.width;
+  const y=(e.clientY-r.top)*420/r.height;
+  if(Math.hypot(x-ship.x,y-ship.y)<55) {
+    dragging=true;mc.setPointerCapture(e.pointerId);
+  }
+});
+mc.addEventListener('pointermove',e=>{
+  if(!dragging||currentGame!=='meteor')return;
+  const r=mc.getBoundingClientRect();
+  ship.x=Math.max(25,Math.min(575,(e.clientX-r.left)*600/r.width));
+  ship.y=Math.max(55,Math.min(385,(e.clientY-r.top)*420/r.height));
+});
+mc.addEventListener('pointerup',()=>dragging=false);
+mc.addEventListener('pointercancel',()=>dragging=false);
+
+// STERNENSAMMLER
+let starPoints=0,starSeconds=20,starTimer=null;
+function moveStar(){
+  const field=document.getElementById('starField');
+  const star=document.getElementById('star');
+  star.style.left=Math.random()*(field.clientWidth-55)+'px';
+  star.style.top=Math.random()*(field.clientHeight-55)+'px';
+}
+function collectStar(){
+  if(currentGame!=='stars'||starTimer===null)return;
+  starPoints++;
+  document.getElementById('starScore').textContent='Punkte: '+starPoints;
+  moveStar();
+}
+function startStars(){
+  clearGames();
+  currentGame='stars';
+  starPoints=0;starSeconds=20;
+  document.getElementById('starScore').textContent='Punkte: 0';
+  document.getElementById('starTime').textContent='Zeit: 20';
+  starTimer=true;
+  moveStar();
+  let interval=setInterval(()=>{
+    if(currentGame!=='stars'){clearInterval(interval);return;}
+    starSeconds--;
+    document.getElementById('starTime').textContent='Zeit: '+starSeconds;
+    if(starSeconds<=0){
+      clearInterval(interval);starTimer=null;
+      alert('Zeit vorbei! Du hast '+starPoints+' Sterne gesammelt!');
+    }
+  },1000);
+  timers.push(interval);
+}
+
+// FLAPPY ROCKET
+const fc=document.getElementById('flappyCanvas');
+const fx=fc.getContext('2d');
+let fy,fvy,pipes,fscore;
+function startFlappy(){
+  clearGames();
+  currentGame='flappy';
+  fy=210;fvy=0;pipes=[];fscore=0;
+  let last=0,spawn=0;
+  function flapLoop(t){
+    if(currentGame!=='flappy')return;
+    let dt=Math.min(2,(t-last)/16.67||1);last=t;
+    fvy+=.24*dt;fy+=fvy*dt;spawn+=dt;
+    if(spawn>100){
+      pipes.push({x:600,g:70+Math.random()*170,passed:false});
+      spawn=0;
+    }
+    fx.fillStyle='#101b3d';fx.fillRect(0,0,600,420);
+    for(let i=0;i<60;i++){
+      fx.fillStyle='#ffffff88';fx.fillRect((i*97)%600,(i*67)%420,2,2);
+    }
+    pipes.forEach(p=>{
+      p.x-=3.1*dt;
+      fx.fillStyle='#47a77b';
+      fx.fillRect(p.x,0,65,p.g);
+      fx.fillRect(p.x,p.g+145,65,420);
+      if(!p.passed&&p.x+65<135){p.passed=true;fscore++}
+      if(135+15>p.x&&135-15<p.x+65&&(fy-15<p.g||fy+15>p.g+145)){
+        alert('Abgestürzt! Punkte: '+fscore);backMenu();
+      }
+    });
+    pipes=pipes.filter(p=>p.x>-80);
+    fx.font='38px Arial';fx.textAlign='center';fx.fillText('🚀',135,fy+12);
+    document.getElementById('flappyScore').textContent='Punkte: '+fscore;
+    if(fy<15||fy>405){alert('Abgestürzt! Punkte: '+fscore);backMenu();return;}
+    frames.push(requestAnimationFrame(flapLoop));
+  }
+  frames.push(requestAnimationFrame(flapLoop));
+}
+fc.addEventListener('pointerdown',()=>{if(currentGame==='flappy')fvy=-5.8});
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&currentGame==='flappy'){e.preventDefault();fvy=-5.8;}
+});
+</script>
+</body>
+</html>
